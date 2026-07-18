@@ -87,6 +87,9 @@ var camera_shake_strength := 0.0
 var camera_shake_decay := 4.0
 var dust_timer := 0.0
 const DUST_INTERVAL := 0.12
+var dust_pool: Array = []
+var dust_pool_index := 0
+const DUST_POOL_SIZE := 6
 var _jump_pressed_this_frame := false
 var _jump_released_this_frame := false
 var jumps_left := 2
@@ -115,6 +118,7 @@ func _ready():
 	_setup_network()
 	_setup_end_game_ui()
 	_setup_leaderboard_ui()
+	_setup_dust_pool()
 	level_root = Node3D.new()
 	add_child(level_root)
 	player.visible = false
@@ -1427,18 +1431,9 @@ func _spawn_poof(pos: Vector3, color: Color):
 	timer.timeout.connect(func(): particles.queue_free())
 	timer.start()
 
-func _spawn_dust_puff(pos: Vector3):
-	var particles = GPUParticles3D.new()
-	particles.position = pos
-	particles.emitting = true
-	particles.one_shot = true
-	particles.amount = 5
-	particles.lifetime = 0.35
-	particles.explosiveness = 1.0
-
+func _setup_dust_pool():
 	var quad = QuadMesh.new()
 	quad.size = Vector2(0.08, 0.08)
-	particles.draw_pass_1 = quad
 
 	var mat = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1455,16 +1450,27 @@ func _spawn_dust_puff(pos: Vector3):
 	process_mat.initial_velocity_max = 1.0
 	process_mat.scale_min = 0.4
 	process_mat.scale_max = 0.8
-	particles.process_material = process_mat
 
-	add_child(particles)
+	for i in range(DUST_POOL_SIZE):
+		var particles = GPUParticles3D.new()
+		particles.emitting = false
+		particles.one_shot = true
+		particles.amount = 5
+		particles.lifetime = 0.35
+		particles.explosiveness = 1.0
+		particles.draw_pass_1 = quad
+		particles.process_material = process_mat
+		add_child(particles)
+		dust_pool.append(particles)
 
-	var timer = Timer.new()
-	timer.wait_time = particles.lifetime + 0.2
-	timer.one_shot = true
-	particles.add_child(timer)
-	timer.timeout.connect(func(): particles.queue_free())
-	timer.start()
+func _spawn_dust_puff(pos: Vector3):
+	if dust_pool.is_empty():
+		return
+	var particles: GPUParticles3D = dust_pool[dust_pool_index]
+	dust_pool_index = (dust_pool_index + 1) % dust_pool.size()
+	particles.global_position = pos
+	particles.restart()
+	particles.emitting = true
 
 # ---------- MAIN LOOP ----------
 func _process(delta):
