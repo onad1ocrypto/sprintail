@@ -142,8 +142,9 @@ func _setup_world():
 	var sky_mat = ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.35, 0.6, 0.9)
 	sky_mat.sky_horizon_color = Color(0.75, 0.85, 0.95)
-	sky_mat.ground_bottom_color = Color(0.15, 0.22, 0.12)
-	sky_mat.ground_horizon_color = Color(0.4, 0.45, 0.2)
+	sky_mat.ground_bottom_color = Color(0.55, 0.68, 0.78)
+	sky_mat.ground_horizon_color = Color(0.75, 0.85, 0.95)
+	sky_mat.ground_curve = 0.05
 	var sky = Sky.new()
 	sky.sky_material = sky_mat
 	env.sky = sky
@@ -151,8 +152,8 @@ func _setup_world():
 	env.ambient_light_energy = 0.9
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.35, 0.45, 0.25)
-	env.fog_density = 0.015
+	env.fog_light_color = Color(0.6, 0.7, 0.8)
+	env.fog_density = 0.01
 
 	var world_env = WorldEnvironment.new()
 	world_env.environment = env
@@ -165,8 +166,35 @@ func _setup_world():
 	sun.shadow_enabled = true
 	add_child(sun)
 
+	_spawn_mountains()
 	_setup_forest_background()
 	_spawn_clouds()
+
+# ---------- DISTANT MOUNTAINS (hazy silhouettes, spans the whole run) ----------
+func _spawn_mountains():
+	for i in range(20):
+		var x = i * 16.0 - 20.0
+		var height = 6.0 + randf() * 5.0
+		var width = 10.0 + randf() * 6.0
+		var haze = randf() * 0.15   # farther-looking peaks are lighter/hazier
+		_make_mountain(Vector3(x, -1.0, -14.0 - randf() * 4.0), height, width, haze)
+
+func _make_mountain(pos: Vector3, height: float, width: float, haze: float):
+	var mountain = MeshInstance3D.new()
+	var mesh = CylinderMesh.new()
+	mesh.top_radius = 0.0
+	mesh.bottom_radius = width
+	mesh.height = height
+	mesh.radial_segments = 4   # low-poly, angular peak look
+	mountain.mesh = mesh
+	mountain.position = pos
+	mountain.rotation_degrees.y = randf() * 90.0
+
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.5, 0.58, 0.72).lerp(Color(0.75, 0.82, 0.9), haze)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mountain.material_override = mat
+	add_child(mountain)
 
 # ---------- FOREST BACKGROUND (procedural trees, static, spans the whole run) ----------
 func _setup_forest_background():
@@ -299,7 +327,8 @@ func _generate_level(idx: int):
 		cursor_y = clamp(cursor_y + height_change, 0.0, 8.0)
 
 		var plat_len = rng.randf_range(min_plat_len, max_plat_len)
-		var plat_color = Color(0.55, 0.4, 0.3) if i % 2 == 0 else Color(0.5, 0.55, 0.62)
+		var obstacle_colors = [Color(0.85, 0.2, 0.2), Color(0.35, 0.22, 0.12), Color(0.2, 0.45, 0.85)]
+		var plat_color = obstacle_colors[i % obstacle_colors.size()]
 		_spawn_platform(Vector3(plat_len, 1, 4), Vector3(cursor_x + plat_len / 2.0, cursor_y, 0), plat_color)
 
 		# Coins scattered along the top of this platform
@@ -381,7 +410,7 @@ func _spawn_bird(pos: Vector3, patrol_range: float, speed: float):
 	body.mesh = body_mesh
 	body.rotation_degrees.z = 90
 	var body_mat = StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.25, 0.2, 0.2)
+	body_mat.albedo_color = Color(0.05, 0.05, 0.05)
 	body.material_override = body_mat
 	bird.add_child(body)
 
@@ -406,7 +435,7 @@ func _spawn_bird(pos: Vector3, patrol_range: float, speed: float):
 		wing.position = Vector3(-0.05, 0, 0.1 * side)
 		wing.rotation_degrees = Vector3(0, 0, 25 * side)
 		var wing_mat = StandardMaterial3D.new()
-		wing_mat.albedo_color = Color(0.35, 0.28, 0.28)
+		wing_mat.albedo_color = Color(0.1, 0.1, 0.1)
 		wing_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		wing.material_override = wing_mat
 		bird.add_child(wing)
@@ -541,7 +570,7 @@ func _check_coin_collisions():
 			c["alive"] = false
 			node.queue_free()
 			score += 1
-			score_label.text = "🪙 x%d" % score
+			score_label.text = "Coins: %d" % score
 			_play_sfx(sfx_coin)
 
 # ---------- GOAL FLAG ----------
@@ -685,10 +714,10 @@ func _check_powerup_collisions():
 			_play_sfx(sfx_coin, false)
 			if p["type"] == "invincible":
 				invincible_timer = INVINCIBLE_DURATION
-				_flash_message("⭐ Invincible!", Color(1.0, 0.85, 0.15), 1.2)
+				_flash_message("INVINCIBLE!", Color(1.0, 0.85, 0.15), 1.2)
 			else:
 				speed_boost_timer = SPEED_BOOST_DURATION
-				_flash_message("⚡ Speed Boost!", Color(0.2, 0.85, 1.0), 1.2)
+				_flash_message("SPEED BOOST!", Color(0.2, 0.85, 1.0), 1.2)
 
 func _update_status_effects(delta):
 	if invincible_timer > 0.0:
@@ -706,11 +735,11 @@ func _update_status_effects(delta):
 
 	if powerup_status_label:
 		if invincible_timer > 0.0:
-			powerup_status_label.text = "⭐ Invincible: %.1fs" % invincible_timer
+			powerup_status_label.text = "Invincible: %.1fs" % invincible_timer
 			powerup_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.15))
 			powerup_status_label.visible = true
 		elif speed_boost_timer > 0.0:
-			powerup_status_label.text = "⚡ Speed Boost: %.1fs" % speed_boost_timer
+			powerup_status_label.text = "Speed Boost: %.1fs" % speed_boost_timer
 			powerup_status_label.add_theme_color_override("font_color", Color(0.2, 0.85, 1.0))
 			powerup_status_label.visible = true
 		else:
@@ -747,13 +776,13 @@ func _setup_ui():
 	info_vbox.add_child(level_label)
 
 	lives_label = Label.new()
-	lives_label.text = "❤️ x%d" % lives
+	lives_label.text = "Lives: %d" % lives
 	lives_label.add_theme_font_size_override("font_size", 20)
 	lives_label.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
 	info_vbox.add_child(lives_label)
 
 	score_label = Label.new()
-	score_label.text = "🪙 x%d" % score
+	score_label.text = "Coins: %d" % score
 	score_label.add_theme_font_size_override("font_size", 20)
 	score_label.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
 	info_vbox.add_child(score_label)
@@ -959,8 +988,8 @@ func _restart_from_end_screen():
 	score = 0
 	current_level = 0
 	best_level_reached = 1
-	lives_label.text = "❤️ x%d" % lives
-	score_label.text = "🪙 x%d" % score
+	lives_label.text = "Lives: %d" % lives
+	score_label.text = "Coins: %d" % score
 	_load_level(0)
 
 # ---------- LEADERBOARD OVERLAY ----------
@@ -1622,12 +1651,12 @@ func _maybe_grant_extra_life():
 		return
 	if randf() < EXTRA_LIFE_CHANCE:
 		lives += 1
-		lives_label.text = "❤️ x%d" % lives
+		lives_label.text = "Lives: %d" % lives
 		_flash_message("+1 Life!", Color(1, 0.5, 0.5), 1.0)
 
 func _player_hit():
 	lives -= 1
-	lives_label.text = "❤️ x%d" % lives
+	lives_label.text = "Lives: %d" % lives
 	_play_sfx(sfx_hurt, false)
 	_spawn_poof(player.global_position, Color(0.9, 0.2, 0.2))
 	_shake_camera(0.25)
@@ -1666,7 +1695,7 @@ func _check_goal():
 func _level_complete():
 	_play_sfx(sfx_level_complete, false)
 	if current_level >= LEVEL_COUNT - 1:
-		_show_end_game_screen("🎉 ALL LEVELS COMPLETE! 🎉")
+		_show_end_game_screen("ALL LEVELS COMPLETE!")
 	else:
 		game_state = "transition"
 		message_label.text = "Level %d Complete!" % (current_level + 1)
